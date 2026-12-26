@@ -2610,7 +2610,7 @@ public class Main extends Activity {
 
     /** El auto simulado no cuenta para el kilometraje ni la velocidad (salvo el ajuste de prueba). */
     private boolean obdDemoAddr() {
-        return "demo".equals(prefs.getString("obd_addr", "demo")) && !obdSpeedDemo
+        return Obd.isDemo(prefs.getString("obd_addr", "demo")) && !obdSpeedDemo
             && !(getPackageName().endsWith(".debug") && prefs.getBoolean("obd_speed_demo", false));
     }
 
@@ -23444,7 +23444,7 @@ public class Main extends Activity {
         if ("demo".equals(action)) return new Runnable() { public void run() {
             String cur = prefs.getString("obd_addr", "");
             // con un escáner real ya elegido no se cambia sin preguntar: se lleva a Conexión, donde se elige a propósito
-            if (cur.length() > 0 && !"demo".equals(cur)) { settingsSub = "obd_conn"; showSettings(C_VEHICLE); return; }
+            if (cur.length() > 0 && !Obd.isDemo(cur)) { settingsSub = "obd_conn"; showSettings(C_VEHICLE); return; }
             obdDialogs().choose("demo", I18n.t("Auto simulado"));
             settingsSub = "obd"; showSettings(C_VEHICLE); }};
         if ("panel".equals(action)) return new Runnable() { public void run() { openVehiclePanel(); } };

@@ -2560,3 +2560,214 @@ Abrir otra app en una tarjeta necesita Android 9 o más nuevo. Aquí puedes pone
 Para poder moverla y esconderla, cierra la app en Recientes y ábrela otra vez desde StradaOS	若要移动和隐藏它，请在最近任务中关闭该应用，然后从 StradaOS 重新打开
 Dos apps a la vez, cada una en su tarjeta: desde la barra eliges cuál va en cada lado, las muestras, las escondes, las cambias de lado o las pones una sobre otra. En una tarjeta también puedes poner el mapa de StradaOS o los videos de tu memoria. Sin tarjetas queda un tablero limpio: el velocímetro de aro iluminado con tu color, la hora en puntos, los datos de tu viaje o del motor, tus mantenimientos y la música, sobre un degradado que cambia de día, de tarde y de noche. Las apps en tarjetas necesitan Android 9 o más nuevo con ventanas libres; en las demás pantallas, las tarjetas muestran el mapa y los videos de StradaOS.	同时显示两个应用，各占一张卡片：在应用栏中选择每一侧的应用，可显示、隐藏、左右互换或上下排列。卡片中还可以放置 StradaOS 地图或存储中的视频。不显示卡片时是简洁的仪表盘：以您的颜色点亮的环形车速表、点阵时钟、行程或发动机数据、保养和音乐，背景渐变会随白天、傍晚和夜晚变化。在卡片中显示应用需要支持自由窗口的 Android 9 或更高版本；在其他车机上，卡片显示 StradaOS 的地图和视频。
 Video	视频
+Motor eléctrico	电动机
+Accesorios	车内用电
+Frenado	制动回收
+Cargador	充电器
+Motor apagado	发动机关闭
+Sale	输出
+Entra	输入
+En este viaje	本次行程
+Potencia de la batería híbrida	动力电池功率
+Potencia del motor eléctrico	电动机功率
+Carga de la batería híbrida	动力电池电量
+Prius simulado (viaje real)	模拟 Prius（真实行程）
+Batería híbrida	动力电池
+Batería de 12 V	12V 电瓶
+Cargando	充电中
+Frío	偏冷
+Sobrecalentado	过热
+Motor encendido	发动机运转
+Este viaje	本次行程
+Resumen del viaje	行程摘要
+Distancia	距离
+Tiempo	时间
+Velocidad media / máxima	平均 / 最高车速
+Carga de la batería	电池电量
+Energía que salió	输出电量
+Energía que entró	输入电量
+Recuperada al frenar	制动回收
+Potencia máxima (sale / entra)	最大功率（输出 / 输入）
+Con el motor apagado	纯电行驶比例
+Temp. máx. de la batería	电池最高温度
+Refrigerante máximo	冷却液最高温度
+Viajes guardados	历史行程
+Abrir StradaOS completo	打开完整 StradaOS
+Menú	菜单
+Todavía no hay viajes guardados	还没有保存的行程
+En rango	正常
+Desconectar escáner y salir	断开扫描器并退出
+Energía	能量
+Conducción	驾驶
+Autonomía EV	纯电续航
+Energía del viaje	进程能量
+Autonomía EV estimada	纯电续航估计
+Calculada con tu consumo	依你的耗电计算
+Consumo EV, último km	最近 1 公里耗电
+Consumo EV del viaje	本次纯电耗电
+Climatizador	空调
+Arranques	启动次数
+Esperando datos del auto	等待车辆数据
+La batería está caliente: conduce suave y evita cargarla ahora	电池温度偏高：请温和驾驶，暂时不要充电
+El motor se está calentando: acelera suave unos minutos	引擎暖机中：请先轻踩油门几分钟
+A esta velocidad conviene el modo HV: guarda la batería para la ciudad	这个车速适合 HV 模式：把电留给市区
+Hay carga y vas despacio: aquí rinde más el modo EV	还有电且车速低：这里适合 EV 模式
+El climatizador usa mucha energía ahora	空调目前耗电较高
+Batería fría: menos autonomía y menos frenado regenerativo	电池温度低：续航与回充会减少
+Todo en orden	一切正常
+Carga real	实际电量
+En el tablero	仪表显示
+Energía EV restante	剩余纯电能量
+Potencia	功率
+Voltaje y corriente	电压与电流
+Temperatura	温度
+Mín.	最低
+Máx.	最高
+Carga por celda	单体电量
+Elevador de voltaje	升压转换器
+Voltaje de las 72 celdas	72 颗电芯电压
+Leyendo…	读取中…
+Diferencia	压差
+Potencia, últimos 3 min	最近 3 分钟功率
+Hay códigos de falla	发现故障码
+Sin códigos de falla	没有故障码
+Códigos aún sin leer	尚未读取故障码
+Leído a las	读取时间
+El auto debe estar encendido (READY)	车辆需处于 READY 状态
+Revisando…	检查中…
+Revisar todo el auto	全车检查
+Sin dato	无数据
+Confirmado	已确认
+Fallando ahora	目前故障
+Computadores del auto	车辆电脑
+Motor y emisiones	引擎与排放
+Sin códigos	无故障码
+No contestó	没有回应
+No permite leerlos	不支持读取
+Sin revisar	尚未检查
+Velocidad media	平均车速
+Sistema híbrido	混合动力系统
+Frenos y ABS	煞车与 ABS
+Dirección asistida	动力转向
+Airbag	安全气囊
+Tablero de instrumentos	仪表板
+Detén el auto para revisar todos los computadores	请停车后再检查全车电脑
+Batería EV	电池
+Lecturas	数据
+Sin confirmar	待确认
+En memoria	历史记录
+Pitido antes del aviso	语音前先发提示音
+Avisar al conectar o perder el escáner	播报扫描仪连接与断线
+Un corte de menos de 20 segundos no se avisa	20 秒内恢复的断线不会播报
+Habla aunque estés en otra app o con música	使用其他 App 或播放音乐时也会播报
+Probar la voz	测试语音
+Los avisos por voz están apagados	语音警示已关闭
+El teléfono no tiene voz para este idioma: instálala en Ajustes → Texto a voz	手机没有此语言的语音：请到 设置 → 文字转语音 安装
+Cortes desde que se encendió	启动后断线次数
+Otros	其他
+Borrar códigos de falla	清除故障码
+Anótalos antes: no se puede deshacer	请先记下故障码：清除后无法复原
+Detén el auto para borrar los códigos	请停车后再清除故障码
+Explicar códigos con IA	用 AI 解释故障码
+Copiar todo	全部拷贝
+Registro copiado	记录已拷贝
+Salud de la batería	电池健康度
+Midiendo	测量中
+Celdas bajo carga	电芯负载测试
+Deja esta página abierta al manejar: necesita aceleraciones y frenadas para comparar las celdas	开车时保持此页打开：需要加速与煞车才能比较各电芯
+Celda más débil	最弱电芯
+Corregir el % del tablero	校正仪表电量 %
+Escribe el % que ves ahora en el auto. Con dos o tres valores distintos (alto y bajo) queda mejor	输入车上目前显示的 %。在高、低电量各输入一次会更准
+Quitar las correcciones	清除校正
+% de batería en el tablero del auto	车上仪表显示的电池 %
+Con el auto simulado no se guarda	模拟车辆不会保存
+Muestras	采样数
+0 = promedio; hacia arriba = más resistencia	0 = 平均；向上 = 内阻较高
+Último tanque	上一箱油
+Temperatura del sistema eléctrico	电驱系统温度
+Delantera izq.	左前轮
+Delantera der.	右前轮
+Trasera izq.	左后轮
+Trasera der.	右后轮
+Después de rodar un poco	行驶一段时间后显示
+Recarga	加油
+Corriente de la batería de 12 V	12V 电瓶电流
+Inversor del motor eléctrico	驱动马达逆变器
+Inversor del generador	发电机逆变器
+Refrigerante del inversor	逆变器冷却液
+Convertidor de voltaje	升压转换器温度
+Cargador de 12 V (DC-DC)	12V 充电 (DC-DC)
+Temperatura de la batería de 12 V	12V 电瓶温度
+Pedal acelerador	油门踏板
+Entregando	放电中
+Luces	车灯
+Faros encendidos	大灯打开
+Luces de posición	小灯
+Carga según el computador de carga	电量（充电电脑）
+Temperatura de la cabina	车内温度
+Uso las luces en AUTO	我使用 AUTO 自动头灯
+Cualquier luz encendida cuenta como faros. Apágalo si mueves el interruptor a mano: así se distinguen las luces de posición	只要有灯亮就视为大灯。若你手动切换灯光，请关闭此项，才能分辨小灯
+Carga completa en	充满还需
+Agregar tarjeta	添加卡片
+Batería EV (tablero)	纯电电量（仪表）
+Cambiar	更换
+Corriente	动力电池电流
+Delantero derecho	右前
+Delantero izquierdo	左前
+Detén el auto para cambiar las tarjetas	请停车后再更换卡片
+Distancia del viaje	进程距离
+El auto todavía no ha enviado estos datos	车辆尚未发送这些数据
+Energía recuperada	回收能量
+Energía usada	消耗能量
+Faros	大灯
+Hora	时间
+Mi página	自订
+Modo EV / HV	EV / HV 模式
+Motor y combustible	引擎与燃油
+Neumático más bajo	最低胎压
+Neumáticos	轮胎
+Otros datos del auto	其他车辆数据
+Posición	小灯
+Potencia de carga de 12 V	12V 充电功率
+Potencia de la batería	电池功率
+Quitar esta tarjeta	移除此卡片
+Temperatura máxima	电池最高温
+Temperatura mínima	电池最低温
+Temperaturas	温度
+Tiempo del viaje	进程时间
+Trasero derecho	右后
+Trasero izquierdo	左后
+Velocidad máxima	最高车速
+Voltaje	动力电池电压
+Volver a las tarjetas de ejemplo	恢复预设卡片
+Kilómetros eléctricos	纯电行驶距离
+Kilómetros con motor	引擎行驶距离
+Tiempo detenido	停车等待时间
+Energía neta del viaje	本次净耗电
+Batería usada en el viaje	本次使用电量
+Climatizador en el viaje	本次空调耗电
+Potencia máxima	最大输出功率
+Regeneración máxima	最大回收功率
+Giro del motor eléctrico	电动机转速
+Par del motor eléctrico	电动机扭力
+Capacidad de la batería	电池容量
+Diferencia entre celdas	电芯压差
+Celda más baja	最低电芯
+Celda más alta	最高电芯
+Autonomía total	总续航
+Autonomía con gasolina	燃油续航
+Distancia desde la recarga	加油后行驶
+Gastado desde la recarga	加油后用油
+Consumo desde la recarga	加油后平均油耗
+Última recarga	上次加油
+Diferencia de presión	胎压差
+Neumático más caliente	最高胎温
+Estado del auto	车辆状态
+Cortes del escáner	扫描仪断线次数
+Ver Diagnóstico	请看诊断页
+Consumo eléctrico	电耗单位
+Consumo de gasolina	油耗单位
+Según «Unidades»	依「单位」设置
+Sigue al detenerte	停车后继续
+Revisión completa	全车检查
+Contestaron	已回应

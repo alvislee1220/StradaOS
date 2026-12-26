@@ -2564,3 +2564,214 @@ Abrir otra app en una tarjeta necesita Android 9 o más nuevo. Aquí puedes pone
 Para poder moverla y esconderla, cierra la app en Recientes y ábrela otra vez desde StradaOS	To be able to move and hide it, close the app in Recents and open it again from StradaOS
 Dos apps a la vez, cada una en su tarjeta: desde la barra eliges cuál va en cada lado, las muestras, las escondes, las cambias de lado o las pones una sobre otra. En una tarjeta también puedes poner el mapa de StradaOS o los videos de tu memoria. Sin tarjetas queda un tablero limpio: el velocímetro de aro iluminado con tu color, la hora en puntos, los datos de tu viaje o del motor, tus mantenimientos y la música, sobre un degradado que cambia de día, de tarde y de noche. Las apps en tarjetas necesitan Android 9 o más nuevo con ventanas libres; en las demás pantallas, las tarjetas muestran el mapa y los videos de StradaOS.	Two apps at once, each in its own card: from the bar you choose which one goes on each side, show them, hide them, switch sides or put one above the other. A card can also hold the StradaOS map or the videos in your storage. Without cards you get a clean dashboard: the ring speedometer lit in your color, the time in dots, your trip or engine data, your maintenance and the music, over a gradient that changes by day, evening and night. Apps in cards require Android 9 or newer with free-form windows; on other head units, the cards show the StradaOS map and videos.
 Video	Video
+Motor eléctrico	Electric motor
+Accesorios	Accessories
+Frenado	Braking
+Cargador	Charger
+Motor apagado	Engine off
+Sale	OUT
+Entra	IN
+En este viaje	This trip
+Potencia de la batería híbrida	Hybrid battery power
+Potencia del motor eléctrico	Electric motor power
+Carga de la batería híbrida	Hybrid battery charge
+Prius simulado (viaje real)	Simulated Prius (real drive)
+Batería híbrida	Hybrid battery
+Batería de 12 V	12 V battery
+Cargando	Charging
+Frío	Cold
+Sobrecalentado	Overheating
+Motor encendido	Engine running
+Este viaje	This trip
+Resumen del viaje	Trip summary
+Distancia	Distance
+Tiempo	Time
+Velocidad media / máxima	Average / top speed
+Carga de la batería	Battery charge
+Energía que salió	Energy out
+Energía que entró	Energy in
+Recuperada al frenar	Recovered by braking
+Potencia máxima (sale / entra)	Peak power (out / in)
+Con el motor apagado	Driven with engine off
+Temp. máx. de la batería	Max battery temp
+Refrigerante máximo	Max coolant temp
+Viajes guardados	Saved trips
+Abrir StradaOS completo	Open full StradaOS
+Menú	Menu
+Todavía no hay viajes guardados	No saved trips yet
+En rango	Normal
+Desconectar escáner y salir	Disconnect scanner and exit
+Energía	Energy
+Conducción	Drive
+Autonomía EV	EV range
+Energía del viaje	Trip energy
+Autonomía EV estimada	Estimated EV range
+Calculada con tu consumo	Based on your consumption
+Consumo EV, último km	EV use, last km
+Consumo EV del viaje	EV use, this trip
+Climatizador	Climate
+Arranques	Starts
+Esperando datos del auto	Waiting for data from the car
+La batería está caliente: conduce suave y evita cargarla ahora	Battery is hot: drive gently and avoid charging it now
+El motor se está calentando: acelera suave unos minutos	Engine is warming up: go easy on the throttle for a few minutes
+A esta velocidad conviene el modo HV: guarda la batería para la ciudad	At this speed HV mode makes sense: save the battery for the city
+Hay carga y vas despacio: aquí rinde más el modo EV	You have charge and are driving slowly: EV mode suits this
+El climatizador usa mucha energía ahora	Climate control is using a lot of energy right now
+Batería fría: menos autonomía y menos frenado regenerativo	Cold battery: less range and weaker regenerative braking
+Todo en orden	All good
+Carga real	Real charge
+En el tablero	On the dashboard
+Energía EV restante	EV energy left
+Potencia	Power
+Voltaje y corriente	Voltage and current
+Temperatura	Temperature
+Mín.	Min
+Máx.	Max
+Carga por celda	Charge per cell
+Elevador de voltaje	Boost converter
+Voltaje de las 72 celdas	Voltage of the 72 cells
+Leyendo…	Reading…
+Diferencia	Spread
+Potencia, últimos 3 min	Power, last 3 min
+Hay códigos de falla	Fault codes found
+Sin códigos de falla	No fault codes
+Códigos aún sin leer	Codes not read yet
+Leído a las	Read at
+El auto debe estar encendido (READY)	The car must be on (READY)
+Revisando…	Checking…
+Revisar todo el auto	Check the whole car
+Sin dato	No data
+Confirmado	Confirmed
+Fallando ahora	Failing now
+Computadores del auto	Car computers
+Motor y emisiones	Engine and emissions
+Sin códigos	No codes
+No contestó	No answer
+No permite leerlos	Does not allow reading
+Sin revisar	Not checked
+Velocidad media	Average speed
+Sistema híbrido	Hybrid system
+Frenos y ABS	Brakes and ABS
+Dirección asistida	Power steering
+Airbag	Airbag
+Tablero de instrumentos	Instrument panel
+Detén el auto para revisar todos los computadores	Stop the car to check every computer
+Batería EV	Battery
+Lecturas	Data
+Sin confirmar	Pending
+En memoria	Stored
+Pitido antes del aviso	Beep before the alert
+Avisar al conectar o perder el escáner	Announce scanner connected / lost
+Un corte de menos de 20 segundos no se avisa	Cuts shorter than 20 seconds are not announced
+Habla aunque estés en otra app o con música	Speaks even while you use another app or play music
+Probar la voz	Test the voice
+Los avisos por voz están apagados	Voice alerts are off
+El teléfono no tiene voz para este idioma: instálala en Ajustes → Texto a voz	This phone has no voice for this language: install one in Settings → Text-to-speech
+Cortes desde que se encendió	Cuts since the monitor started
+Otros	Other
+Borrar códigos de falla	Clear fault codes
+Anótalos antes: no se puede deshacer	Write them down first: this cannot be undone
+Detén el auto para borrar los códigos	Stop the car to clear the codes
+Explicar códigos con IA	Explain codes with AI
+Copiar todo	Copy all
+Registro copiado	Log copied
+Salud de la batería	Battery health
+Midiendo	Measuring
+Celdas bajo carga	Cells under load
+Deja esta página abierta al manejar: necesita aceleraciones y frenadas para comparar las celdas	Leave this page open while driving: it needs acceleration and braking to compare the cells
+Celda más débil	Weakest cell
+Corregir el % del tablero	Match the dashboard %
+Escribe el % que ves ahora en el auto. Con dos o tres valores distintos (alto y bajo) queda mejor	Type the % your car shows now. Two or three values at different levels (high and low) make it better
+Quitar las correcciones	Remove corrections
+% de batería en el tablero del auto	Battery % on the car's dashboard
+Con el auto simulado no se guarda	Not saved with the simulated car
+Muestras	Samples
+0 = promedio; hacia arriba = más resistencia	0 = average; upwards = more resistance
+Último tanque	Last tank
+Temperatura del sistema eléctrico	Electric drive temp
+Delantera izq.	Front left
+Delantera der.	Front right
+Trasera izq.	Rear left
+Trasera der.	Rear right
+Después de rodar un poco	Shown after driving a little
+Recarga	Refuel
+Corriente de la batería de 12 V	12 V battery current
+Inversor del motor eléctrico	Motor inverter
+Inversor del generador	Generator inverter
+Refrigerante del inversor	Inverter coolant
+Convertidor de voltaje	Voltage converter
+Cargador de 12 V (DC-DC)	12 V charger (DC-DC)
+Temperatura de la batería de 12 V	12 V battery temperature
+Pedal acelerador	Accelerator pedal
+Entregando	Discharging
+Luces	Lights
+Faros encendidos	Headlights on
+Luces de posición	Parking lights
+Carga según el computador de carga	Charge (charging computer)
+Temperatura de la cabina	Cabin temperature
+Uso las luces en AUTO	I use AUTO lights
+Cualquier luz encendida cuenta como faros. Apágalo si mueves el interruptor a mano: así se distinguen las luces de posición	Any light on counts as headlights. Turn off if you use the switch by hand: then parking lights are shown separately
+Carga completa en	Full in
+Agregar tarjeta	Add a card
+Batería EV (tablero)	EV battery (dashboard)
+Cambiar	Change
+Corriente	Hybrid battery current
+Delantero derecho	Front right
+Delantero izquierdo	Front left
+Detén el auto para cambiar las tarjetas	Stop the car to change the cards
+Distancia del viaje	Trip distance
+El auto todavía no ha enviado estos datos	The car has not sent these readings yet
+Energía recuperada	Energy recovered
+Energía usada	Energy used
+Faros	Headlights
+Hora	Clock
+Mi página	My page
+Modo EV / HV	EV / HV mode
+Motor y combustible	Engine and fuel
+Neumático más bajo	Lowest tyre
+Neumáticos	Tyres
+Otros datos del auto	Other car readings
+Posición	Parking
+Potencia de carga de 12 V	12 V charging power
+Potencia de la batería	Battery power
+Quitar esta tarjeta	Remove this card
+Temperatura máxima	Battery temp., hottest
+Temperatura mínima	Battery temp., coolest
+Temperaturas	Temperatures
+Tiempo del viaje	Trip time
+Trasero derecho	Rear right
+Trasero izquierdo	Rear left
+Velocidad máxima	Top speed
+Voltaje	Hybrid battery voltage
+Volver a las tarjetas de ejemplo	Back to the example cards
+Kilómetros eléctricos	Electric distance
+Kilómetros con motor	Distance with engine
+Tiempo detenido	Stopped time
+Energía neta del viaje	Net energy, this trip
+Batería usada en el viaje	Battery used, this trip
+Climatizador en el viaje	Climate, this trip
+Potencia máxima	Peak power out
+Regeneración máxima	Peak power in
+Giro del motor eléctrico	Electric motor speed
+Par del motor eléctrico	Electric motor torque
+Capacidad de la batería	Battery capacity
+Diferencia entre celdas	Cell spread
+Celda más baja	Lowest cell
+Celda más alta	Highest cell
+Autonomía total	Total range
+Autonomía con gasolina	Fuel range
+Distancia desde la recarga	Since last refuel
+Gastado desde la recarga	Fuel used since refuel
+Consumo desde la recarga	Average since refuel
+Última recarga	Last refuel
+Diferencia de presión	Pressure difference
+Neumático más caliente	Warmest tyre
+Estado del auto	Car status
+Cortes del escáner	Scanner cuts
+Ver Diagnóstico	See Diagnostics
+Consumo eléctrico	Electric consumption
+Consumo de gasolina	Fuel consumption
+Según «Unidades»	Same as "Units"
+Sigue al detenerte	Continues when stopped
+Revisión completa	Full check
+Contestaron	Answered

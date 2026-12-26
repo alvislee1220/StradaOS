@@ -25,6 +25,7 @@
     <!-- 2.47: «Abrir StradaOS al encender» en Android 10+ (sin «Mostrar sobre otras apps», Android no deja abrirse solo) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
@@ -44,9 +45,7 @@
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.HOME"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <!-- 2.51: «Volver a StradaOS» de stradaos.org/probar (anuncio visto en el navegador de la misma pantalla) -->
             <intent-filter>
@@ -54,6 +53,15 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="stradaos" android:host="probar"/>
+            </intent-filter>
+        </activity>
+        <!-- Prius build: the icon opens the car monitor; StradaOS itself is in its menu and is no longer a home app -->
+        <activity android:name="com.stradaos.launcher.MonitorActivity" android:exported="true" android:label="Prius Monitor"
+            android:launchMode="singleTask" android:screenOrientation="fullUser"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
         <activity android:name="com.stradaos.launcher.FakeHome" android:enabled="false" android:exported="true"

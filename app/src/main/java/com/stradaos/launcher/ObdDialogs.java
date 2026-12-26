@@ -69,7 +69,7 @@ class ObdDialogs {
         SharedPreferences p = Obd.prefs(c);
         String addr = p.getString("obd_addr", null);
         if (addr == null) return I18n.t("Sin elegir");
-        return "demo".equals(addr) ? I18n.t("Auto simulado") : p.getString("obd_name", addr);
+        return "demo".equals(addr) ? I18n.t("Auto simulado") : "demo-prius".equals(addr) ? I18n.t("Prius simulado (viaje real)") : p.getString("obd_name", addr);
     }
 
     void pickAdapter() {
@@ -87,7 +87,7 @@ class ObdDialogs {
         // 2.31 (#51): escáneres por cable USB conectados ahora mismo
         final List<android.hardware.usb.UsbDevice> usbs = UsbSerial.find(a);
         final int nUsb = usbs.size();
-        String[] labels = new String[nBt + nUsb + 4];
+        String[] labels = new String[nBt + nUsb + 5];
         for (int i = 0; i < nBt; i++) labels[i] = "Bluetooth · " + opts.get(i)[1];
         for (int i = 0; i < nUsb; i++) labels[nBt + i] = "USB · " + UsbSerial.label(usbs.get(i));
         final int base = nBt + nUsb;
@@ -95,6 +95,7 @@ class ObdDialogs {
         labels[base + 1] = I18n.t("Escáner por cable USB");
         labels[base + 2] = I18n.t("Escáner Wi-Fi (escribir IP y puerto)");
         labels[base + 3] = I18n.t("Auto simulado (para probar)");
+        labels[base + 4] = I18n.t("Prius simulado (viaje real)");
         tb().raw().wide()
             .setTitle(I18n.t(nBt == 0 && nUsb == 0 ? "No hay escáneres Bluetooth emparejados: emparéjalo en los ajustes del equipo" : "Elige tu escáner"))
             .setItems(labels, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
@@ -110,7 +111,8 @@ class ObdDialogs {
                             if (!v.matches("[^:\\s]+:\\d{1,5}")) { toast("Escribe IP:puerto, por ejemplo 192.168.0.10:35000"); return; }
                             choose("tcp:" + v, "Wi-Fi " + v);
                         }});
-                } else choose("demo", I18n.t("Auto simulado"));
+                } else if (w == base + 4) choose("demo-prius", I18n.t("Prius simulado (viaje real)"));
+                else choose("demo", I18n.t("Auto simulado"));
             }})
             .setNegativeButton(I18n.t("Cancelar"), null).show();
     }
@@ -139,8 +141,10 @@ class ObdDialogs {
     }
 
     void choose(String addr, String name) {
+        boolean wasDemo = Obd.isDemo(prefs.getString("obd_addr", "demo"));
         prefs.edit().putString("obd_addr", addr).putString("obd_name", name).putBoolean("obd_on", true).apply();
         if (Obd.running()) ObdService.stop(a);
+        if (wasDemo != Obd.isDemo(addr)) Obd.tripReset(a);      // a simulated trip is not mixed with a real one
         ObdService.start(a);
         done();
     }
@@ -581,6 +585,20 @@ class ObdDialogs {
         b.append(I18n.t("Escáner")).append(": ").append(Obd.adapterInfo.length() > 0 ? Obd.adapterInfo : "—").append('\n');
         synchronized (Obd.LOG) { for (String l : Obd.LOG) b.append(l).append('\n'); }
         tb().raw().wide().setTitle(I18n.t("Registro de la conexión")).setMessage(b.toString().trim())
+            .setPositiveButton(I18n.t("Copiar todo"), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                String s = "";
+                try {
+                    java.io.RandomAccessFile f = new java.io.RandomAccessFile(Obd.logFile(a), "r");
+                    try {
+                        byte[] x = new byte[(int) Math.min(60000, f.length())];
+                        f.seek(f.length() - x.length);
+                        f.readFully(x);
+                        s = new String(x, "UTF-8");
+                    } finally { f.close(); }
+                } catch (Throwable ignored) { }
+                ((android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("OBD", s));
+                toast("Registro copiado");
+            }})
             .setNegativeButton(I18n.t("Cerrar"), null).show();
     }
 

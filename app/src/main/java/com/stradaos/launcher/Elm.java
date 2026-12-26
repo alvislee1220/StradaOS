@@ -79,6 +79,8 @@ public class Elm {
     /** true si el PID se puede pedir junto con otros. */
     static boolean groupable(int pid) { return pid > 0 && pid < LEN.length && LEN[pid] > 0; }
 
+    private static int btWay;
+
     void open(String addr) throws IOException {
         close();
         if (Obd.testHang) {       // solo lo enciende la regresión en StradaOS Prueba
@@ -90,6 +92,8 @@ public class Elm {
         }
         if ("demo".equals(addr)) {
             demo = new Demo();
+        } else if ("demo-prius".equals(addr)) {
+            demo = new PriusDemo(Obd.ctx().getAssets().open("obd/prius.txt"));
         } else if (addr.startsWith("tcp:")) {
             String hp = addr.substring(4);
             int c = hp.lastIndexOf(':');
@@ -102,7 +106,8 @@ public class Elm {
             try { a.cancelDiscovery(); } catch (Throwable ignored) { }
             IOException last = null;
             // los clones del ELM327 a veces solo aceptan la conexión insegura, otros solo el canal 1 por reflexión
-            for (int i = 0; i < 3 && bt == null; i++) {
+            for (int k = 0; k < 3 && bt == null; k++) {
+                int i = (k + btWay) % 3;               // first the way that worked last time
                 BluetoothSocket s = null;
                 Runnable limit = null;
                 Obd.beat();
@@ -122,6 +127,7 @@ public class Elm {
                     Obd.aux().removeCallbacks(limit);
                     limit = null;
                     bt = s;
+                    btWay = i;
                 } catch (Throwable t) {
                     if (limit != null) Obd.aux().removeCallbacks(limit);
                     try { if (s != null) s.close(); } catch (Throwable ignored) { }
@@ -307,6 +313,14 @@ public class Elm {
         // protocolo automático o forzado (Kia Sorento 2010: ATSP6 = CAN 11 bits/500 kbps)
         String sp = "6".equals(protocolPref) ? "ATSP6" : "7".equals(protocolPref) ? "ATSP7"
             : "8".equals(protocolPref) ? "ATSP8" : "9".equals(protocolPref) ? "ATSP9" : "ATSP0";
+        step = "221F9A";
+        if (hybridCar && ("ATSP0".equals(sp) || "ATSP6".equals(sp)) && waitHybrid()) {
+            can = true;
+            protocol = cmd("ATDP", 1500);
+            supportedPids(cmd("0100", 3000));
+            return;
+        }
+        step = "0100";
         cmd(sp, 1500);
         // la primera consulta busca el protocolo del auto (puede tardar varios segundos)
         step = "0100";
@@ -316,6 +330,40 @@ public class Elm {
         String dp = cmd("ATDPN", 1500).replace("A", "");
         can = dp.length() > 0 && dp.charAt(0) >= '6' && dp.charAt(0) <= '9';
         protocol = cmd("ATDP", 1500);
+        step = "221F9A";
+        for (int i = 0; i < 3 && !hybrid && dp.startsWith("6"); i++) hybrid = did("1F9A", 2) != null;   // one lost reply is not another car
+        if (hybrid) {
+            cmd("ATSP6", 1500);               // fixed: with the car off, the automatic search keeps the scanner busy for seconds
+            r = cmd("0100", 3000);            // again, now only from the engine computer
+        }
+        else if (aimed != ALL) aim(ALL);
+        supportedPids(r);
+    }
+
+    /** This scanner is plugged into the hybrid (remembered from an earlier connection). */
+    boolean hybridCar;
+
+    /**
+     * The car is known: only its hybrid computer is asked, never all of them at once. With the car off the connection
+     * stays open and waits (before, it was closed and opened again every few seconds). False = it is another car.
+     */
+    private boolean waitHybrid() throws IOException {
+        cmd("ATSP6", 1500);
+        int other = 0;
+        for (int i = 1; ; i++) {
+            if (did("1F9A", 2) != null) { hybrid = true; return true; }
+            if (i < 3) continue;
+            Obd.waitingCar(i);
+            if (i % 5 == 0) {                 // an engine answers but no hybrid: the scanner was moved to another car
+                aim(ENGINE);
+                if (cmd("0100", 3000).startsWith("4100") && ++other >= 3) { aim(ALL); return false; }
+            }
+            try { Thread.sleep(i > 15 ? 10000 : 3000); } catch (InterruptedException e) { throw new IOException("Interrumpido"); }
+        }
+    }
+
+    private void supportedPids(String r) throws IOException {
+        step = "0100";
         java.util.Arrays.fill(supported, false);
         java.util.Arrays.fill(responders, 0);
         readSupported(r, 0x00);
@@ -338,6 +386,115 @@ public class Elm {
             for (int i = 0; i < 32; i++)
                 if ((b[i / 8] & (0x80 >> (i % 8))) != 0) { supported[base + i + 1] = true; responders[base + i + 1]++; }
         }
+    }
+
+    // ── Toyota hybrid (see Hybrid) ──
+    /** The hybrid computer answers: each request then goes only to the computer it is for (see {@link #aim}). */
+    boolean hybrid;
+    private static final int ALL = 0, ENGINE = 1, HYBRID = 2, OTHER = 3;
+    private int aimed = ALL;
+    /** The scanner understands the number of frames at the end of a request (it answers sooner). */
+    private boolean hvCount = true;
+
+    /**
+     * Chooses who is asked and who is heard. This Prius has six computers that answer a general request at once and the
+     * scanner loses the end of the reply, so the standard data is asked to everyone but heard only from the engine
+     * (it does not answer at its own address, 7E0). Fault codes: see {@link #dtcs}.
+     */
+    private void aim(int who) throws IOException {
+        if (who == HYBRID) aimAt("7D2");
+        else {
+            cmd("ATFCSM0", 1500);
+            cmd("ATSH7DF", 1500);
+            if (who == ENGINE) cmd("ATCRA7E8", 1500);
+            else { cmd("ATCRA", 1500); cmd("ATAR", 1500); }
+        }
+        aimed = who;
+    }
+
+    /** One computer is asked and heard; it answers from its address + 8. */
+    private void aimAt(String req) throws IOException {
+        aimed = OTHER;
+        cmd("ATSH" + req, 1500);
+        cmd("ATCRA" + String.format(Locale.US, "%03X", Integer.parseInt(req, 16) + 8), 1500);
+        cmd("ATFCSH" + req, 1500);
+        cmd("ATFCSD300000", 1500);
+        cmd("ATFCSM1", 1500);
+    }
+
+    /** Asks one computer by its address (services 19 and 22, read only). */
+    String ask(String req, String q) throws IOException {
+        if (demo != null) return demo.answer(req + "/" + q);
+        aimAt(req);
+        return cmd(q, 4000);
+    }
+
+    /**
+     * Reads from a computer that hides behind another one («750» with an extra address byte, like the tyre receiver). The
+     * CAN frames are written by hand: cheap scanners lack the command for that byte. One reply per request, null if none.
+     */
+    byte[][] askExt(String req, String ext, String... ids) throws IOException {
+        byte[][] o = new byte[ids.length][];
+        if (demo != null) {
+            for (int i = 0; i < ids.length; i++) o[i] = Hybrid.join(demo.answer(req + "/" + ext + "22" + ids[i]), ids[i]);
+            return o;
+        }
+        aimAt(req);
+        picked = true;
+        try {
+            cmd("ATCAF0", 1500);
+            cmd("ATCFC0", 1500);
+            for (int i = 0; i < ids.length; i++) {
+                String a = cmd(ext + "0322" + ids[i] + "000000", 2000), b = "";
+                if (a.startsWith(ext + "1")) b = cmd(ext + "3000000000" + "0000", 2000);
+                o[i] = Extras.ext(a, b, ext, ids[i]);
+                if (a.length() == 0 || a.contains("NODATA")) break;
+            }
+        } finally {
+            picked = false;
+            cmd("ATCFC1", 1500);
+            cmd("ATCAF1", 1500);
+        }
+        return o;
+    }
+
+    /**
+     * Short single-frame readings from computers behind «req», each with its own extra byte. Only the two addresses are
+     * changed and put back, so it costs a third of {@link #askExt}: meant to be asked every few seconds.
+     */
+    byte[][] peek(String req, String[] exts, String[] ids) throws IOException {
+        byte[][] o = new byte[ids.length][];
+        if (demo != null) {
+            for (int i = 0; i < ids.length; i++) o[i] = Hybrid.join(demo.answer(req + "/" + exts[i] + "22" + ids[i]), ids[i]);
+            return o;
+        }
+        if (aimed != HYBRID) aim(HYBRID);
+        aimed = OTHER;
+        picked = true;
+        boolean back = false;
+        try {
+            cmd("ATSH" + req, 1500);
+            cmd("ATCRA" + String.format(Locale.US, "%03X", Integer.parseInt(req, 16) + 8), 1500);
+            cmd("ATCAF0", 1500);
+            for (int i = 0; i < ids.length; i++) o[i] = Extras.ext(cmd(exts[i] + "0322" + ids[i] + "000000", 1500), "", exts[i], ids[i]);
+        } finally {
+            picked = false;
+            back = cmd("ATCAF1", 1500).contains("OK") & cmd("ATSH7D2", 1500).contains("OK") & cmd("ATCRA7DA", 1500).contains("OK");
+        }
+        if (back) aimed = HYBRID;                  // otherwise the next question aims again from the start
+        return o;
+    }
+
+    /** Service 22 data of the hybrid computer, or null. «frames» = CAN frames of the reply. */
+    byte[] did(String id, int frames) throws IOException {
+        if (aimed != HYBRID && demo == null) aim(HYBRID);
+        String r = cmd("22" + id + (hvCount ? frames : ""), 2000);
+        byte[] b = Hybrid.join(r, id);
+        if (b == null && hvCount && r.length() > 0 && !r.contains("NODATA") && !r.startsWith("7F")) {       // 7F = the car does not have it
+            hvCount = false;
+            b = Hybrid.join(cmd("22" + id, 2000), id);
+        }
+        return b;
     }
 
     boolean supports(int pid) { return pid > 0 && pid < supported.length && supported[pid]; }
@@ -412,6 +569,7 @@ public class Elm {
         Obd.beat();
         if (demo != null) return demo.answer(c);
         if (out == null) throw new IOException("Sin conexión");
+        if (hybrid && aimed != ENGINE) aim(ENGINE);
         String r;
         try {
             while (in.available() > 0) in.read();
@@ -522,8 +680,29 @@ public class Elm {
 
     /** Códigos de falla: modo 03 (confirmados) o 07 (pendientes). */
     List<String> dtcs(boolean pending) throws IOException {
-        String r = cmd(pending ? "07" : "03", 5000);
         List<String> codes = new ArrayList<String>();
+        if (!hybrid || demo != null) { addCodes(cmd(pending ? "07" : "03", 5000), pending, codes); return codes; }
+        // Six computers answering at once made the scanner lose the end of the reply. Each one is listened to in turn
+        boolean heard = false;
+        cmd("ATFCSM0", 1500);
+        cmd("ATSH7DF", 1500);
+        aimed = OTHER;
+        picked = true;
+        try {
+            for (String id : new String[]{"7E8", "7EA", "7EB", "7EC", "7EE", "7EF"}) {
+                cmd("ATCRA" + id, 1500);
+                String r = cmd(pending ? "07" : "03", 2000);
+                if (r.contains(pending ? "47" : "43")) heard = true;
+                addCodes(r, pending, codes);
+            }
+        } finally { picked = false; }
+        return heard ? codes : null;
+    }
+
+    /** The listener was already chosen: {@link #cmd} does not change it. */
+    private boolean picked;
+
+    private void addCodes(String r, boolean pending, List<String> codes) {
         int head = pending ? 0x47 : 0x43;
         // respuesta larga en CAN (varios códigos): viene en tramas «0:…», «1:…» que hay que juntar
         List<String> chunks = new ArrayList<String>();
@@ -546,7 +725,6 @@ public class Elm {
                 if (!codes.contains(c)) codes.add(c);
             }
         }
-        return codes;
     }
 
     /** Dato guardado al registrarse el código (modo 02, cuadro 0). Devuelve los bytes del dato o null. */
@@ -619,6 +797,9 @@ public class Elm {
         Obd.beat();
         if (demo != null) return demo.answer(c);
         if (out == null) throw new IOException("Sin conexión");
+        if (hybrid && !c.startsWith("AT") && !c.startsWith("22") && !c.startsWith("19")) {
+            if (!picked && aimed != ENGINE) aim(ENGINE);         // all of them hear it, only the engine is listened to
+        }
         while (in.available() > 0) in.read();                      // restos de la respuesta anterior
         out.write((c + "\r").getBytes("US-ASCII"));
         out.flush();
@@ -662,11 +843,15 @@ public class Elm {
     /** ¿Sigue vivo? Le pide su versión y descarta lo que llegue tarde (la respuesta perdida, si aparece). */
     private boolean resync() {
         try {
-            Thread.sleep(150);
-            while (in.available() > 0) in.read();
-            out.write("ATI\r".getBytes("US-ASCII"));
-            out.flush();
-            if (readPrompt(1500) == null) return false;
+            boolean ok = false;
+            for (int i = 0; i < 3 && !ok; i++) {      // a busy scanner may need a moment; closing and reconnecting costs far more
+                Thread.sleep(150 + i * 350);
+                while (in.available() > 0) in.read();
+                out.write("ATI\r".getBytes("US-ASCII"));
+                out.flush();
+                ok = readPrompt(1500) != null;
+            }
+            if (!ok) return false;
             Thread.sleep(100);
             while (in.available() > 0) in.read();
             return true;

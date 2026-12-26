@@ -61,6 +61,7 @@ public class I18n {
 
     static void init(Context c, SharedPreferences p) {
         String v = pref(p);
+        hant = p.contains("zh_hant") ? p.getBoolean("zh_hant", true) : null;
         set(c, "auto".equals(v) ? system() : v);
     }
 
@@ -82,7 +83,7 @@ public class I18n {
         cache.clear();
         if ("es".equals(code)) return;
         try {
-            BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open("i18n/" + code + ".txt"), "UTF-8"));
+            BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open("i18n/" + ("zh".equals(code) && traditional() ? "zh-tw" : code) + ".txt"), "UTF-8"));
             String line;
             while ((line = r.readLine()) != null) {
                 if (line.length() == 0 || line.startsWith("#")) continue;
@@ -100,6 +101,17 @@ public class I18n {
         java.util.Collections.sort(pats, new java.util.Comparator<Pat>() {
             public int compare(Pat a, Pat b) { return b.lit - a.lit; }
         });
+    }
+
+    /** Chosen with the language button of the monitor; null = as the phone. */
+    private static Boolean hant;
+
+    /** The phone is set to Traditional Chinese (Taiwan, Hong Kong, Macau). */
+    static boolean traditional() {
+        if (hant != null) return hant;
+        Locale l = Locale.getDefault();
+        if (android.os.Build.VERSION.SDK_INT >= 21 && l.getScript().length() > 0) return "Hant".equals(l.getScript());
+        return "TW".equals(l.getCountry()) || "HK".equals(l.getCountry()) || "MO".equals(l.getCountry());
     }
 
     private static void addPattern(String k, String t) {

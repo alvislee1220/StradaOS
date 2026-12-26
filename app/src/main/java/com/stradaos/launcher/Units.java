@@ -16,9 +16,12 @@ final class Units {
     static final double MI = 1.609344, GAL_US = 3.785411784, GAL_UK = 4.54609, PSI = 6.894757;
 
     private static volatile boolean loaded;
-    /** Lo que se usa ahora. cons: 0 = L/100 km, 1 = mpg de EE. UU., 2 = mpg imperial. */
+    /** Lo que se usa ahora. cons: 0 = L/100 km, 1 = mpg de EE. UU., 2 = mpg imperial, 3 = km/L. */
     static volatile boolean tempF, miles, psi;
     static volatile int cons;
+    /** Electric consumption on the monitor: 0 = kWh/100 km, 1 = km/kWh, 2 = Wh/km. */
+    static volatile int ev = 1;
+    static final String[] EV = {"kWh/100 km", "km/kWh", "Wh/km"};
     static volatile String mode = "auto";
 
     /** Lee el ajuste (cada vez que cambia algo de unidades en Ajustes, al iniciar el escáner y al armar el inicio). */
@@ -32,6 +35,9 @@ final class Units {
         int[] f = flags(p, m);
         mode = m;
         tempF = f[0] == 1; miles = f[1] == 1; psi = f[2] == 1; cons = f[3];
+        String l = p.getString("fuel_use", "kml");        // the driver's own choice goes over the one of the system
+        if ("kml".equals(l)) cons = 3; else if ("l100".equals(l)) cons = 0;
+        ev = Math.max(0, Math.min(2, p.getInt("ev_use", 1)));
         loaded = true;
     }
 
@@ -63,7 +69,8 @@ final class Units {
         if ("°C".equals(unit)) return tempF;
         if ("km/h".equals(unit) || "km".equals(unit)) return miles;
         if ("kPa".equals(unit)) return psi;
-        if ("L/100 km".equals(unit) || "L/h".equals(unit)) return cons != 0;
+        if ("L/100 km".equals(unit)) return cons != 0;
+        if ("L/h".equals(unit)) return cons == 1 || cons == 2;
         return false;
     }
 
@@ -74,7 +81,7 @@ final class Units {
         if ("km/h".equals(unit)) return "mph";
         if ("km".equals(unit)) return "mi";
         if ("kPa".equals(unit)) return "psi";
-        if ("L/100 km".equals(unit)) return "mpg";
+        if ("L/100 km".equals(unit)) return cons == 3 ? "km/L" : "mpg";
         if ("L/h".equals(unit)) return "gal/h";
         return unit;
     }
@@ -88,7 +95,7 @@ final class Units {
         double gal = cons == 2 ? GAL_UK : GAL_US;
         if ("L/100 km".equals(unit)) {
             if (v <= 0.01f) return 99.9f;
-            return (float) Math.min(99.9, 100.0 / v * gal / MI);
+            return (float) Math.min(99.9, cons == 3 ? 100.0 / v : 100.0 / v * gal / MI);
         }
         if ("L/h".equals(unit)) return (float) (v / gal);
         return v;
@@ -101,7 +108,7 @@ final class Units {
         if ("km/h".equals(unit) || "km".equals(unit)) return (float) (v * MI);
         if ("kPa".equals(unit)) return (float) (v * PSI);
         double gal = cons == 2 ? GAL_UK : GAL_US;
-        if ("L/100 km".equals(unit)) return v <= 0.01f ? 0 : (float) (100.0 * gal / MI / v);
+        if ("L/100 km".equals(unit)) return v <= 0.01f ? 0 : (float) (cons == 3 ? 100.0 / v : 100.0 * gal / MI / v);
         if ("L/h".equals(unit)) return (float) (v * gal);
         return v;
     }
@@ -149,6 +156,15 @@ final class Units {
 
     private static String summary(int[] f) {
         return (f[0] == 1 ? "°F" : "°C") + " · " + (f[1] == 1 ? "mph" : "km/h") + " · " + (f[2] == 1 ? "psi" : "kPa") + " · "
-            + (f[3] == 0 ? "L/100 km" : f[3] == 1 ? "mpg (US)" : "mpg (UK)");
+            + (f[3] == 0 ? "L/100 km" : f[3] == 3 ? "km/L" : f[3] == 1 ? "mpg (US)" : "mpg (UK)");
     }
+
+    /** Electric consumption, value and unit. Like the mpg, km/kWh stops at 99.9: rolling downhill uses nothing. */
+    static String[] ev(double whPerKm) {
+        double v = ev == 0 ? whPerKm / 10 : ev == 2 ? whPerKm : whPerKm <= 10.01 ? 99.9 : 1000 / whPerKm;
+        return new String[]{String.format(I18n.num, ev == 2 ? "%.0f" : "%.1f", v), EV[ev]};
+    }
+
+    /** Fuel consumption, value and unit. */
+    static String[] fuel(double per100) { return new String[]{String.format(I18n.num, "%.1f", to("L/100 km", (float) per100)), unit("L/100 km")}; }
 }

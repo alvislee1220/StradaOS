@@ -155,7 +155,7 @@ public class Obd {
         }
 
         /** true si es un dato calculado por StradaOS (consumo, consumo por hora, consumo promedio): no se le pide al auto. */
-        boolean calc() { return pid == -2 || pid == -3 || pid == -4; }
+        boolean calc() { return pid <= -2; }
 
         /** 2.52 (#115): la unidad que se ve (°F, mph, psi, mpg… según Ajustes); el valor se guarda siempre en métricas. */
         String dunit() { return Units.unit(unit); }
@@ -235,9 +235,13 @@ public class Obd {
      * empieza de nuevo si el auto estuvo apagado (sin datos) más de {@link #TRIP_GAP_MS}, o a mano desde Ajustes.
      */
     static final Sensor AVG = new Sensor("avg_cons", "Consumo promedio", "L/100 km", -4, true, 0, 30);
+    /** Toyota hybrid (see {@link Hybrid}): battery power (+ out, - in), drive motor power (- when braking) and charge. */
+    static final Sensor HV_KW = new Sensor("hv_kw", "Potencia de la batería híbrida", "kW", -5, true, -60, 60);
+    static final Sensor HV_MOTOR = new Sensor("hv_motor", "Potencia del motor eléctrico", "kW", -5, true, -60, 60);
+    static final Sensor HV_SOC = new Sensor("hv_soc", "Carga de la batería híbrida", "%", -5, true, 0, 100);
     static final Sensor[] ALL = {COOLANT, VOLT, RPM, SPEED, LOAD, THROTTLE, INTAKE, FUEL, STFT, LTFT, MAF, MAP, CONSUMPTION, FUEL_H, AVG, OILT, AMBIENT, FUEL_RATE,
         TIMING, O2_1, O2_2, RUN_TIME, MIL_DIST, EGR, WARMUPS, CLEAR_DIST, BARO, CAT1, CAT2, ABS_LOAD, LAMBDA, THROTTLE_REL, THROTTLE_B, PEDAL_D, PEDAL_E,
-        THROTTLE_CMD, MIL_TIME, CLEAR_TIME, O2_TRIM_1, O2_TRIM_2, ODO};
+        THROTTLE_CMD, MIL_TIME, CLEAR_TIME, O2_TRIM_1, O2_TRIM_2, ODO, HV_KW, HV_MOTOR, HV_SOC};
 
     /** Todos los demás datos estándar que el auto entrega (PID → bytes), leídos de a poco para no frenar las alertas. */
     static final java.util.TreeMap<Integer, byte[]> extra = new java.util.TreeMap<Integer, byte[]>();
@@ -254,6 +258,9 @@ public class Obd {
         SharedPreferences p = prefs(c);
         for (Sensor s : ALL) s.load(p);
         Units.load(p);
+        Hybrid.loadGauge(p.getString("hv_gauge", ""));
+        Extras.auto = p.getBoolean("hv_auto_lights", true);
+        MyCards.load(p.getString("my_cards", MyCards.DEFAULT));
     }
 
     /** Alerta activa o reciente, para la lista de la pantalla. */
@@ -332,12 +339,27 @@ public class Obd {
         synchronized (LOG) {
             LOG.add(new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date()) + " " + m);
             while (LOG.size() > 40) LOG.remove(0);
+            // kept on disk too: a cut during a drive can be read later (Settings → Connection log)
+            if (app != null && !isDemo(prefs(app).getString("obd_addr", "demo"))) try {
+                java.io.File f = logFile(app);
+                if (f.length() > 200000) f.renameTo(new java.io.File(f.getPath() + ".old"));
+                java.io.FileWriter w = new java.io.FileWriter(f, true);
+                try { w.write(new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(new java.util.Date()) + " " + m.replace('\n', ' ') + "\n"); } finally { w.close(); }
+            } catch (Throwable ignored) { }
         }
     }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("launcher", Context.MODE_PRIVATE); }
 
     static boolean running() { return running; }
+
+    static java.io.File logFile(Context c) {
+        java.io.File dir = c.getExternalFilesDir("obd");
+        return new java.io.File(dir != null ? dir : c.getFilesDir(), "connection.log");
+    }
+
+    /** Simulated cars: «demo» and «demo-prius». */
+    static boolean isDemo(String addr) { return addr.startsWith("demo"); }
 
     // ── 2.54: reconectar solo ──
     // Antes el monitor se encendía una sola vez, al abrir StradaOS. Si la pantalla dormía y despertaba, si la radio
@@ -479,13 +501,16 @@ public class Obd {
         running = true;
         for (Sensor s : ALL) { s.value = Float.NaN; s.level = OK; s.clearHistory(); s.badSince = 0; }
         synchronized (alerts) { alerts.clear(); }
-        dtcs = new ArrayList<String>(); pending = new ArrayList<String>(); mil = false; vin = null;
+        dtcs = new ArrayList<String>(); pending = new ArrayList<String>(); mil = false; vin = null; dtcOkAt = 0; Ecus.clear(); ecusRequested = false; Ecus.scanning = false;
         synchronized (extra) { extra.clear(); }
         status01 = null; freeze = null; freezeCode = null; freezeDone = false;
+        Hybrid.clear();
         reloadPrefs(app);
         tripLoad();
         initVoice();
         wasLive = false;
+        lostAt = 0;
+        drops = 0;
         launch();
         ui.removeCallbacks(watch);
         ui.postDelayed(watch, 15000);
@@ -494,6 +519,8 @@ public class Obd {
     static synchronized void stop() {
         running = false;
         ui.removeCallbacks(watch);
+        try { if (wake != null && wake.isHeld()) wake.release(); } catch (Throwable ignored) { }
+        wakeAt = 0;
         if (android.os.Build.VERSION.SDK_INT >= 21 && app != null) try { WifiNet.release(app); } catch (Throwable ignored) { }
         if (thread != null) thread.interrupt();
         thread = null;
@@ -568,6 +595,35 @@ public class Obd {
 
     /** Ya se avisó «Escáner conectado» (queda fuera del ciclo: un reinicio por conexión colgada no repite el aviso). */
     private static volatile boolean wasLive;
+    private static long lostAt;
+    /** Times the connection was cut since the monitor started, and when the last one was. */
+    static volatile int drops;
+    static volatile long lastDrop;
+
+    /** The scanner is connected but the car does not answer (see {@link Elm}); «n» = tries. */
+    static void waitingCar(int n) {
+        if (Thread.currentThread() != thread) return;
+        if (status != WAITING) { status = WAITING; statusMsg = "Esperando al auto (¿contacto apagado?)"; }
+        if (n == 5 && Hybrid.kmh == 0) endTrip();
+        changed();
+    }
+
+    private static android.os.PowerManager.WakeLock wake;
+    private static long wakeAt;
+
+    /** With the car on, the processor does not sleep when the screen goes off: it would cut a reply in half. Ends by itself 3 min after the last reading. */
+    private static void keepAwake() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - wakeAt < 60000 && wakeAt > 0) return;
+        wakeAt = now;
+        try {
+            if (wake == null) {
+                wake = ((android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "strada:obd");
+                wake.setReferenceCounted(false);
+            }
+            wake.acquire(180000);
+        } catch (Throwable ignored) { }
+    }
 
     /**
      * 2.56 (#158): el motivo del corte en palabras. Los mensajes nuestros ya vienen en español (se traducen al mostrarlos);
@@ -607,6 +663,7 @@ public class Obd {
             final Elm elm = new Elm();      // el de este ciclo: uno viejo no debe cerrar el del nuevo
             Obd.elm = elm;
             elm.protocol(prefs(app).getString("obd_protocol", "auto"));
+            elm.hybridCar = addr.equals(prefs(app).getString("hv_car", ""));
             elm.noReset = addr.equals(prefs(app).getString("obd_noreset", ""));
             try {
                 elm.open(addr);
@@ -614,6 +671,10 @@ public class Obd {
                 adapterInfo = elm.version + " · " + elm.protocol;
                 log("conectado: " + adapterInfo);
                 addrNow = addr;
+                Hybrid.clear();
+                Hybrid.active = elm.hybrid;
+                if (!isDemo(addr) && elm.hybrid != elm.hybridCar) prefs(app).edit().putString("hv_car", elm.hybrid ? addr : "").apply();
+                if (elm.hybrid) log("híbrido Toyota: datos de la batería disponibles");
                 groupFails = 0;
                 groupTimeouts = 0;
                 // lectura agrupada: apagada a mano (Avanzado) o recordada como no entendida por este escáner (#77)
@@ -628,6 +689,7 @@ public class Obd {
                 statusMsg = "Conectado";
                 fails = 0;
                 resetFails = 0;
+                lostAt = 0;
                 if (!wasLive) say("obd", OK, I18n.t("Escáner conectado. Vigilando el motor."));
                 wasLive = true;
                 liveAt = android.os.SystemClock.elapsedRealtime();
@@ -645,7 +707,7 @@ public class Obd {
                 // 3) se cortó dos veces seguidas en el reinicio ATZ → se conecta sin reiniciarlo (ATD)
                 // (un corte después de un buen rato, como al desenchufar el escáner, no cuenta)
                 boolean quick = liveAt > 0 && android.os.SystemClock.elapsedRealtime() - liveAt < 90000;
-                if (elm.multi && quick && !"demo".equals(addr) && (elm.groupDied || ++quickDrops >= 2)) {
+                if (elm.multi && quick && !isDemo(addr) && (elm.groupDied || ++quickDrops >= 2)) {
                     prefs(app).edit().putString("obd_multi_bad", addr).apply();
                     log("el escáner se corta con varios datos por consulta: se leerán de a uno (queda recordado)");
                     quickDrops = 0;
@@ -657,7 +719,13 @@ public class Obd {
                 liveAt = 0;
                 status = wasLive ? ERROR : fails > 1 ? ERROR : CONNECTING;
                 statusMsg = friendly(t, addr);
-                if (wasLive) {
+                long gone = android.os.SystemClock.elapsedRealtime();
+                if (wasLive && lostAt == 0) {
+                    lostAt = gone;
+                    if (!isDemo(addr)) { drops++; lastDrop = System.currentTimeMillis(); }
+                }
+                // a short cut is not announced: it usually comes back at the first try
+                if (wasLive && gone - lostAt > 20000) {
                     say("lost", WARN, I18n.t("Se perdió la conexión con el escáner."));
                     wasLive = false;
                 }
@@ -667,13 +735,14 @@ public class Obd {
             }
             if (!alive(g)) break;
             beat();
-            if (pause(fails > 6 ? 15000 : 5000)) fails = Math.min(fails, 1);   // avisaron que algo cambió: otra vez cada 5 s
+            if (pause(fails > 6 ? 15000 : fails <= 1 ? 1500 : 5000)) fails = Math.min(fails, 1);   // avisaron que algo cambió: otra vez cada 5 s
         }
     }
 
     private static void poll(int g) throws java.io.IOException {
         int round = 0, empty = 0;
         lastDtcCheck = 0;
+        stopEcus();
         while (alive(g)) {
             beat();
             long t0 = System.currentTimeMillis();
@@ -681,7 +750,8 @@ public class Obd {
             if (freezeRequested) { freezeRequested = false; readFreeze(); }
             int got = 0;
             boolean grouped = elm.multi;
-            if (grouped) got = readGrouped(round);
+            if (elm.hybrid) got = readHybrid(round);
+            else if (grouped) got = readGrouped(round);
             else for (Sensor s : ALL) {
                 if (!s.fast && round % 4 != 0) continue;
                 if (s == ODO && round % 20 != 0) continue;
@@ -689,7 +759,8 @@ public class Obd {
                 if (v != null) { s.push(v); got++; }
             }
             // consumo: el dato del auto (PID 5E), el MAF o, en los Kia/Hyundai sin MAF, la presión del múltiple
-            float lph = fuelRateLph();
+            // (en un híbrido el MAF se lee cada varios segundos y el motor se apaga solo: el cálculo saldría mal)
+            float lph = elm.hybrid ? Float.NaN : fuelRateLph();
             if (!Float.isNaN(lph)) {
                 FUEL_H.push(lph);
                 if (SPEED.has() && SPEED.value > 3)
@@ -698,18 +769,23 @@ public class Obd {
             }
             // de a dos por vuelta, el resto de los datos que el auto entrega (para «Todos los datos»); con la lectura
             // agrupada, de a seis una de cada cuatro vueltas
-            if (!grouped) readExtra(round);
+            if (elm.hybrid) { }
+            else if (!grouped) readExtra(round);
             else if (round % 4 == 0) readExtraGrouped();
             trackDistance();
             tripUpdate();
             round++;
             if (got <= 1) {                       // solo responde el voltaje: contacto apagado
-                if (++empty == 3) { status = WAITING; statusMsg = "Esperando al auto (¿contacto apagado?)"; changed(); }
-                sleep(2000);
+                if (++empty == 3) { stopEcus(); status = WAITING; statusMsg = "Esperando al auto (¿contacto apagado?)"; changed(); }
+                // off = no answer for a while and it was standing still (otherwise it is only the scanner)
+                if (elm.hybrid && empty == 5 && Hybrid.kmh == 0) { endTrip(); changed(); }
+                // with the car off for over a minute it is asked less often, to let it sleep
+                sleep(elm.hybrid && empty > 30 ? 10000 : 2000);
                 continue;
             }
             if (empty >= 3) { status = LIVE; statusMsg = "Conectado"; }
             empty = 0;
+            keepAwake();
             evaluate();
             if (clearRequested) {
                 clearRequested = false;
@@ -718,7 +794,8 @@ public class Obd {
                 say("clear", OK, I18n.t(ok ? "Códigos borrados." : "El auto no aceptó borrar los códigos."));
                 lastDtcCheck = 0;
             }
-            if (System.currentTimeMillis() - lastDtcCheck > 30000) checkDtcs();
+            if (System.currentTimeMillis() - lastDtcCheck > (elm.hybrid ? 300000 : 30000)) checkDtcs();
+            if (elm.hybrid) stepEcus();
             changed();
             sleep(Math.max(grouped ? 20 : 50, (grouped ? GROUPED_ROUND_MS : 700) - (System.currentTimeMillis() - t0)));
         }
@@ -775,6 +852,19 @@ public class Obd {
             tripL = keep ? p.getFloat("obd_trip_l", 0) : 0;
             tripKm = keep ? p.getFloat("obd_trip_km", 0) : 0;
             tripLast = keep ? t : 0;
+            Hybrid.outWh = keep ? p.getFloat("obd_trip_hvout", 0) : 0;
+            Hybrid.inWh = keep ? p.getFloat("obd_trip_hvin", 0) : 0;
+            Hybrid.oldAh = p.getFloat("hv_cap_ah", Float.NaN); Hybrid.oldSpan = p.getFloat("hv_cap_span", 0);
+            capAsked = fuelAsked = tyresAsked = refuelsAsked = lightsAsked = plugAsked = 0;
+            tyreFails = lightFails = 0;
+            Extras.clear();
+            Trip.ecoWh = p.getFloat("hv_eco_wh", 750); Trip.ecoKm = p.getFloat("hv_eco_km", 5);
+            Trip open = Trip.cur != null || isDemo(p.getString("obd_addr", "")) ? null : Trip.parse(p.getString("hv_trip", ""));
+            if (open != null && now - open.end < Trip.LOST_MS) Trip.cur = open;
+            else if (open != null && open.km >= Trip.MIN_KM) {
+                try { Trip.save(tripsFile(app), open); } catch (java.io.IOException ignored) { }
+                p.edit().remove("hv_trip").apply();
+            }
             tripFuelAt = 0;
             tripSaved = android.os.SystemClock.elapsedRealtime();
         }
@@ -785,6 +875,7 @@ public class Obd {
         long now = System.currentTimeMillis();
         if (tripLast > 0 && (now - tripLast > TRIP_GAP_MS || now < tripLast)) {
             tripL = 0; tripKm = 0; tripFuelAt = 0;
+            Hybrid.resetTrip();
             AVG.value = Float.NaN;
             AVG.clearHistory();
             log("viaje nuevo: el consumo promedio empieza de cero");
@@ -814,6 +905,7 @@ public class Obd {
             if (now - tripSaved > 20000 && tripLast > 0 && app != null) {
                 tripSaved = now;
                 prefs(app).edit().putFloat("obd_trip_l", (float) tripL).putFloat("obd_trip_km", (float) tripKm)
+                    .putFloat("obd_trip_hvout", (float) Hybrid.outWh).putFloat("obd_trip_hvin", (float) Hybrid.inWh)
                     .putLong("obd_trip_t", tripLast).apply();
             }
         }
@@ -826,10 +918,13 @@ public class Obd {
     static void tripReset(Context c) {
         synchronized (TRIP) {
             tripL = 0; tripKm = 0; tripFuelAt = 0; tripLast = 0;
+            Hybrid.resetTrip();
+            Trip.cur = null;
             AVG.value = Float.NaN;
             AVG.clearHistory();
             AVG.pushes++;
-            prefs(c).edit().remove("obd_trip_l").remove("obd_trip_km").remove("obd_trip_t").apply();
+            prefs(c).edit().remove("obd_trip_l").remove("obd_trip_km").remove("obd_trip_t")
+                .remove("obd_trip_hvout").remove("obd_trip_hvin").apply();
         }
         changed();
     }
@@ -890,6 +985,210 @@ public class Obd {
             got += readGroup(next);
         }
         return got;
+    }
+
+    /**
+     * One round with a Toyota hybrid: battery and motor always, speed and engine rpm in turns, charge every 20 rounds.
+     * Every 30 rounds (~8 s) coolant, voltage and four more standard sensors from the engine computer.
+     */
+    private static int readHybrid(int round) throws java.io.IOException {
+        byte[] b = elm.did("1F9A", 2);
+        if (b == null) b = elm.did("1F9A", 2);                // one lost reply is not a car that was switched off
+        if (!Hybrid.battery(b, android.os.SystemClock.elapsedRealtime())) return 0;
+        HV_KW.push(Hybrid.kw);
+        if (Hybrid.motor(elm.did("10A1", 2))) HV_MOTOR.push(Hybrid.motorKw);
+        if (round % 2 == 0) { if (Hybrid.speed(elm.did("1F0D", 1))) SPEED.push(Hybrid.kmh); }
+        else if (Hybrid.engine(elm.did("1F0C", 1))) RPM.push(Hybrid.engineRpm);
+        if (round % 60 == 2) Hybrid.tempMax(elm.did("1829", 1));
+        if (round % 60 == 32) Hybrid.tempMin(elm.did("182A", 1));
+        if ((round % 20 == 0 || Float.isNaN(Hybrid.soc)) && Hybrid.soc(elm.did("1F5B", 1))) HV_SOC.push(Hybrid.soc);
+        if (round % 60 == 12) Hybrid.climate(elm.did("106E", 1));
+        if (round % 60 == 22) Hybrid.cellCharge(elm.did("106C", 1));
+        if ((desk == DESK_DATA || desk == DESK_MINE && MyCards.has("boost")) && round % 8 == 4) Hybrid.boost(elm.did("10B0", 1));
+        if (desk == DESK_BATTERY || desk == DESK_MINE && MyCards.cells()) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - cellsAsked > (desk == DESK_BATTERY ? 8000 : 20000)) {
+                cellsAsked = now;
+                float before = Hybrid.amps;
+                if (Hybrid.cells(Hybrid.join(elm.ask("747", "22182E"), "182E"), now)) {
+                    // the current of that moment: only if it was about the same before and after
+                    if (Hybrid.battery(elm.did("1F9A", 2), android.os.SystemClock.elapsedRealtime()) && Math.abs(Hybrid.amps - before) < 6 + Math.abs(before) * .12f)
+                        Hybrid.load(Hybrid.cells, (Hybrid.amps + before) / 2);
+                }
+            } else if (now - capAsked > 600000 || capAsked == 0) {
+                capAsked = now;
+                String r = elm.ask("747", "221D3E");
+                boolean ok = Hybrid.capacity(Hybrid.join(r, "1D3E"));
+                log("capacidad 747/1D3E: " + r.trim().replace('\r', ' ') + (ok ? " = " + Hybrid.carAh + " Ah" : " (sin dato)"));
+            }
+        }
+        readExtras(round);
+        if (desk == DESK_DATA && round % 12 == 7) readExtraGrouped();
+        List<Sensor> own = desk == DESK_MINE ? MyCards.sensors() : new ArrayList<Sensor>();
+        if (round % (desk == DESK_DATA ? 6 : own.isEmpty() ? 30 : 10) == 1) {
+            List<Sensor> group = new ArrayList<Sensor>(), rest = new ArrayList<Sensor>();
+            for (Sensor s : ALL) {
+                if (s == SPEED || s == RPM || s.calc() || groupPid(s) < 0) continue;
+                (s == COOLANT || s == VOLT ? group : rest).add(s);
+            }
+            if (groupPid(VOLT) < 0) { Float v = read(VOLT); if (v != null) VOLT.push(v); }
+            own.retainAll(rest);
+            if (!own.isEmpty()) rest = own;                  // first what is on «My page»
+            for (int k = 0; k < Math.min(4, rest.size()); k++) group.add(rest.get((slowAt + k) % rest.size()));
+            slowAt += 4;
+            if (elm.multi && !group.isEmpty()) readGroup(group);
+            else for (Sensor s : group) { Float v = read(s); if (v != null) s.push(v); }
+        }
+        tripStep();
+        return 2;
+    }
+
+    private static long fuelAsked, tyresAsked, refuelsAsked;
+    private static int mineTurn, extraTurn, tyreFails, lightFails, lightTurn;
+    private static long lightsAsked, plugAsked;
+
+    /** Fuel, tyres and the rest of the electric drive: one small question at a time, the slow ones only now and then. */
+    private static void readExtras(int round) throws java.io.IOException {
+        boolean busy = desk == DESK_DATA || desk == DESK_HEALTH;
+        // «My page»: every third round one of its cards, and in between the usual turn
+        if (round % (busy || desk == DESK_MINE ? 3 : 12) == 2) for (int i = 0; i < Extras.ALL.length; i++) {
+            // the 12 V current is on the first screen: every 10 s; the others take turns
+            List<Extras.Pid> want = desk == DESK_MINE && round % 12 != 2 ? MyCards.pids() : null;
+            if (want != null && want.isEmpty()) break;
+            boolean amp = i == 0 && Extras.AMP12.refused < 3 && android.os.SystemClock.elapsedRealtime() - Extras.AMP12.time > 10000;
+            Extras.Pid p = amp ? Extras.AMP12 : want != null ? want.get(mineTurn++ % want.size()) : Extras.ALL[extraTurn++ % Extras.ALL.length];
+            if (p.refused >= 3 || (p == Extras.ODO && p.has() && extraTurn % 5 != 0)) continue;
+            if (Extras.read(p, elm.did(p.id, p.at + p.len > 4 ? 2 : 1))) {
+                p.time = android.os.SystemClock.elapsedRealtime();
+                if (p == Extras.COOL) COOLANT.push(p.value);
+                else if (p == Extras.ODO) ODO.push(p.value);
+                else if (p == Extras.AIR) AMBIENT.push(p.value);
+            }
+            break;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        boolean stopped = Hybrid.kmh == 0;
+        if (round >= 6 && lightFails < 3 && (desk == DESK_FLOW || desk == DESK_DATA || desk == DESK_MINE && MyCards.has("lights")) && now - lightsAsked > (desk == DESK_FLOW ? 1300 : 15000)) {
+            lightsAsked = now;
+            // in AUTO one question is enough. By the switch: the headlights every time; the small lights (a second question) only when they matter, every other time
+            boolean both = !Extras.auto && (desk != DESK_FLOW || (Extras.lights(now) != Extras.HEAD && lightTurn++ % 2 == 0));
+            byte[][] l = Extras.auto ? elm.peek("750", new String[]{"41"}, new String[]{"1013"}) : both ? elm.peek("750", new String[]{"40", "41"}, new String[]{"1073", "1013"}) : elm.peek("750", new String[]{"40"}, new String[]{"1073"});
+            if (Extras.auto ? Extras.lights(null, l[0], now) : Extras.lights(l[0], both ? l[1] : null, now)) lightFails = 0;
+            else if (++lightFails == 3) log("luces 750: no contesta");
+            return;
+        }
+        if (round < 40) return;                                          // first the energy flow
+        if (fuelAsked == 0 || now - fuelAsked > (stopped ? 60000 : 180000)) {
+            boolean first = fuelAsked == 0;
+            fuelAsked = now;
+            String r = elm.ask("7C0", "221022");
+            Extras.fuel(Hybrid.join(r, "1022"));
+            if (first) log("combustible 7C0/1022: " + r.trim().replace('\r', ' ') + " = " + Extras.fuel + " L");
+        } else if (refuelsAsked == 0 && stopped) {
+            refuelsAsked = now;
+            String r = elm.ask("7C0", "2210A2");
+            Extras.refuels(Hybrid.join(r, "10A2"));
+            log("recargas 7C0/10A2: " + r.trim().replace('\r', ' '));
+        } else if (plugAsked == 0 || now - plugAsked > (desk == DESK_DATA || desk == DESK_MINE && MyCards.has("cabin", "plug") ? 30000 : 300000)) {
+            boolean first = plugAsked == 0;
+            plugAsked = now;
+            boolean ok = Extras.plugSoc(Hybrid.join(elm.ask("745", "221738"), "1738"));
+            if (first) log("carga: computador de carga " + (ok ? Extras.plugSoc : "—") + " %, real " + Hybrid.soc + " %");
+            Extras.cabin(Hybrid.join(elm.ask("7C4", "221001"), "1001"));
+        } else if (tyreFails < 3 && (tyresAsked == 0 || now - tyresAsked > (desk == DESK_HEALTH ? 30000 : desk == DESK_FLOW || desk == DESK_MINE && MyCards.tyres() ? 120000 : 300000))) {
+            boolean first = tyresAsked == 0;
+            tyresAsked = now;
+            byte[][] t = elm.askExt("750", "2A", "2021", "1005", "1004");
+            boolean ok = Extras.tyres(t[0], t[1], t[2], now);
+            if (t[1] == null) tyreFails++; else tyreFails = 0;
+            if (first || t[1] == null) log("neumáticos 750/2A: " + hex(t[0]) + " · " + hex(t[1]) + " · " + hex(t[2]) + (ok ? "" : " (sin presión todavía)"));
+        }
+    }
+
+    private static String hex(byte[] b) {
+        if (b == null) return "—";
+        StringBuilder s = new StringBuilder();
+        for (byte x : b) s.append(String.format(Locale.US, "%02X", x & 0xFF));
+        return s.toString();
+    }
+
+    /** The desk on screen: what is only shown there is only read there, so the energy flow keeps its pace. */
+    static final int DESK_FLOW = 0, DESK_DRIVE = 1, DESK_BATTERY = 2, DESK_HEALTH = 3, DESK_DATA = 4, DESK_MINE = 6;
+    static volatile int desk;
+    private static long cellsAsked, capAsked;
+    private static volatile boolean ecusRequested;
+    /** Clock time of the last fault reading that a computer really answered; 0 = none yet. */
+    static volatile long dtcOkAt;
+
+    /** Reads the faults of every computer (only with the car stopped). */
+    static void requestEcus() { ecusRequested = true; Ecus.scanning = true; lastDtcCheck = 0; }
+
+    /** The next computer of the full check; -1 = no check under way. */
+    private static int ecuNext = -1;
+
+    /** One computer per round, so the energy flow goes on meanwhile. It waits while the car moves. */
+    private static void stepEcus() throws java.io.IOException {
+        if (ecusRequested) {
+            ecusRequested = false;
+            ecuNext = 0;
+            Ecus.at = 0;                                     // cut halfway, it does not count as a full check
+            for (Ecus.Ecu e : Ecus.ALL) { e.state = Ecus.WAIT; e.faults = new ArrayList<Ecus.Fault>(); }
+        }
+        if (ecuNext < 0 || Hybrid.kmh > 0) return;
+        Ecus.Ecu e = Ecus.ALL[ecuNext++];
+        String r = elm.ask(e.req, "19020D");
+        Ecus.read(e, r);
+        log("códigos " + e.req + ": " + r.trim().replace('\r', ' '));
+        if (ecuNext < Ecus.ALL.length) return;
+        stopEcus();
+        Ecus.at = System.currentTimeMillis();
+    }
+
+    private static void stopEcus() { ecuNext = -1; ecusRequested = false; Ecus.scanning = false; }
+
+    private static long hvSaved;
+
+    private static synchronized void tripStep() {
+        long mono = android.os.SystemClock.elapsedRealtime(), wall = System.currentTimeMillis();
+        Trip t = Trip.cur;
+        if (t != null && wall - t.end > Trip.LOST_MS) endTrip();
+        if (Trip.cur == null) Hybrid.resetTrip();
+        Trip.step(mono, wall, COOLANT.has() && mono - COOLANT.at < 60000 ? COOLANT.value : Double.NaN);
+        if (mono - hvSaved > 20000 && app != null && !isDemo(addrNow)) {      // in case Android closes the app halfway
+            hvSaved = mono;
+            prefs(app).edit().putString("hv_trip", Trip.cur.line()).apply();
+        }
+    }
+
+    /** The car was switched off: closes the trip and saves it. */
+    private static synchronized void endTrip() {
+        Trip t = Trip.finish();
+        if (!isDemo(addrNow) && Hybrid.countSpan >= Hybrid.MIN_SPAN) {
+            Hybrid.oldAh = Hybrid.countAh;
+            Hybrid.oldSpan = Hybrid.countSpan;
+            prefs(app).edit().putFloat("hv_cap_ah", Hybrid.oldAh).putFloat("hv_cap_span", Hybrid.oldSpan).apply();
+            log("capacidad contada: " + Hybrid.oldAh + " Ah en " + Hybrid.oldSpan + " %");
+        }
+        Hybrid.resetCount();
+        Hybrid.soc = Hybrid.tempMax = Hybrid.tempMin = Float.NaN;      // the next trip starts with its own values
+        if (isDemo(addrNow)) return;
+        prefs(app).edit().remove("hv_trip").apply();
+        if (t == null) return;
+        Trip.learn(t);
+        prefs(app).edit().putFloat("hv_eco_wh", (float) Trip.ecoWh).putFloat("hv_eco_km", (float) Trip.ecoKm).apply();
+        try { Trip.save(tripsFile(app), t); log("viaje guardado"); }
+        catch (java.io.IOException e) { log("no se pudo guardar el viaje: " + e); }
+    }
+
+    /** The phone left the car (or the scanner was unplugged) with the car stopped: the trip ends without waiting for the scanner. */
+    static synchronized void tripCheck() {
+        Trip t = Trip.cur;
+        if (t != null && app != null && Hybrid.kmh == 0 && System.currentTimeMillis() - t.end > 180000) endTrip();
+    }
+
+    static java.io.File tripsFile(Context c) {
+        java.io.File dir = c.getExternalFilesDir("obd");
+        return new java.io.File(dir != null ? dir : c.getFilesDir(), "trips.csv");
     }
 
     private static int readGroup(List<Sensor> group) throws java.io.IOException {
@@ -1093,6 +1392,16 @@ public class Obd {
 
     private static void checkDtcs() throws java.io.IOException {
         lastDtcCheck = System.currentTimeMillis();
+        List<String> now = elm.hybrid ? elm.dtcs(false) : null, pen = null;
+        if (elm.hybrid && now != null) {
+            Hybrid.battery(elm.did("1F9A", 2), android.os.SystemClock.elapsedRealtime());      // the reading takes seconds: keeps the flow alive
+            pen = elm.dtcs(true);
+        }
+        if (elm.hybrid && (now == null || pen == null)) {      // nobody heard: that is not «no codes»
+            log("ningún computador contestó la lectura de códigos");
+            lastDtcCheck = System.currentTimeMillis() - 240000;       // again in one minute
+            return;
+        }
         // luz del motor: encendida si la pide cualquiera de los computadores (motor o caja)
         byte[] st = null;
         boolean anyMil = false;
@@ -1102,11 +1411,12 @@ public class Obd {
         }
         mil = anyMil;
         if (st != null) status01 = st;
-        List<String> now = elm.dtcs(false), pen = elm.dtcs(true);
+        if (!elm.hybrid) { now = elm.dtcs(false); pen = elm.dtcs(true); }
         for (String c : now) if (!dtcs.contains(c)) newCode(c, false);
         for (String c : pen) if (!pending.contains(c) && !now.contains(c)) newCode(c, true);
         dtcs = now;
         pending = pen;
+        dtcOkAt = System.currentTimeMillis();
     }
 
     private static void newCode(String code, boolean isPending) {
@@ -1144,9 +1454,20 @@ public class Obd {
         try {
             tts = new TextToSpeech(app, new TextToSpeech.OnInitListener() { public void onInit(int st) {
                 ttsReady = st == TextToSpeech.SUCCESS;
-                if (ttsReady) try { tts.setLanguage(I18n.loc); ttsLoc = I18n.loc; } catch (Throwable ignored) { }
+                if (ttsReady) try { ttsLoc = voice(); tts.setLanguage(ttsLoc); } catch (Throwable ignored) { }
             }});
         } catch (Throwable t) { log("sin voz: " + t); }
+    }
+
+    /** Mandarin of Taiwan when the texts are in Traditional Chinese. */
+    private static Locale voice() { return "zh".equals(I18n.lang) && I18n.traditional() ? Locale.TAIWAN : I18n.loc; }
+
+    /** Says a sample alert; false = this phone has no voice for the language. */
+    static boolean testVoice() {
+        try { if (tts == null || !ttsReady || tts.isLanguageAvailable(voice()) < TextToSpeech.LANG_AVAILABLE) return false; } catch (Throwable t) { return false; }
+        lastSaid.remove("test");
+        say("test", WARN, I18n.t("Refrigerante alto: 101 °C"));
+        return true;
     }
 
     /** Avisa con tono y voz, sin repetir la misma alerta muy seguido (críticas cada 20 s, el resto cada 2 min). */
@@ -1157,13 +1478,14 @@ public class Obd {
         if (last != null && now - last < gap) return;
         lastSaid.put(key, now);
         log("aviso: " + text);
+        if (app != null && ("obd".equals(key) || "lost".equals(key)) && !prefs(app).getBoolean("obd_voice_conn", true)) return;
         try {
-            if (tone != null && level > OK) tone.startTone(level == CRIT ? ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK : ToneGenerator.TONE_PROP_BEEP2, level == CRIT ? 900 : 300);
+            if (tone != null && level > OK && (app == null || prefs(app).getBoolean("obd_tone", true))) tone.startTone(level == CRIT ? ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK : ToneGenerator.TONE_PROP_BEEP2, level == CRIT ? 900 : 300);
         } catch (Throwable ignored) { }
         if (app == null || !prefs(app).getBoolean("obd_voice", true) || tts == null || !ttsReady) return;
         try {
             // la voz toma el idioma de StradaOS de ahora: si el usuario cambió de idioma, leía los números en el anterior
-            if (!I18n.loc.equals(ttsLoc)) { ttsLoc = I18n.loc; tts.setLanguage(I18n.loc); }
+            if (!voice().equals(ttsLoc)) { ttsLoc = voice(); tts.setLanguage(ttsLoc); }
             HashMap<String, String> p = new HashMap<String, String>();
             p.put(TextToSpeech.Engine.KEY_PARAM_STREAM, String.valueOf(AudioManager.STREAM_MUSIC));
             sleepQuiet(level > OK ? 700 : 0);
@@ -1182,6 +1504,7 @@ public class Obd {
     static String summary() {
         if (status != LIVE) return I18n.t(statusMsg);
         StringBuilder b = new StringBuilder();
+        if (Hybrid.active && HV_KW.has()) b.append(HV_KW.full());
         for (Sensor s : new Sensor[]{COOLANT, VOLT, RPM}) if (s.has()) {
             if (b.length() > 0) b.append(" · ");
             b.append(s.text()).append(' ').append(s.unit);

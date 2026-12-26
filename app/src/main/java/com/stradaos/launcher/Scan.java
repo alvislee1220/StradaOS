@@ -174,7 +174,12 @@ public class Scan {
         r.append("== ").append(I18n.t("Datos propios de la marca (crudos)")).append(" ==\n");
         r.append(I18n.t("Para encontrar un dato (por ejemplo la temperatura del aceite de la caja), compara estos bytes con lo que muestra Torque.")).append('\n');
         String[][] heads = {{"7E0", "motor"}, {"7E1", "caja automática"}};
-        if (elm.can) {
+        if (elm.hybrid) {
+            for (String id : new String[]{"1F9A", "10A1", "1F5B"}) {
+                byte[] b = elm.did(id, id.equals("1F5B") ? 1 : 2);
+                r.append("7D2 22").append(id).append(": ").append(b == null ? I18n.t("sin respuesta") : hex(b)).append('\n');
+            }
+        } else if (elm.can) {
             for (String[] h : heads) {
                 elm.cmd("ATSH" + h[0], 1500);
                 for (int lid = 1; lid <= 0x0F; lid++) probe(elm, p, r, h, String.format(Locale.US, "21%02X", lid));

@@ -55,6 +55,9 @@ class VehiclePanel extends FrameLayout implements Obd.Listener {
     private final float sheetW;
     private final TextView status;
     private final Ring[] rings = new Ring[BIG.length];
+    private final FlowView flow;
+    private final LinearLayout gauges;
+    private final boolean narrow;
     private final LinearLayout minis, alertsBox, codesBox;
     private final TextView milPill;
     private String listKey = "", miniKey = "";
@@ -77,7 +80,7 @@ class VehiclePanel extends FrameLayout implements Obd.Listener {
         addView(dim, new LayoutParams(-1, -1));
         dim.setOnClickListener(new OnClickListener() { public void onClick(View v) { close(); } });
 
-        boolean narrow = boardW < boardH;
+        narrow = boardW < boardH;
         sheetW = (narrow ? 0.92f : 0.75f) * boardW;
         sheet = new LinearLayout(c);
         sheet.setOrientation(LinearLayout.VERTICAL);
@@ -132,8 +135,16 @@ class VehiclePanel extends FrameLayout implements Obd.Listener {
         head.addView(x, lp(px(44), px(40), px(8), 0));
         sheet.addView(head);
 
+        // ── flujo de energía (híbridos Toyota); en horizontal ocupa el lugar de los medidores ──
+        flow = new FlowView(c, k);
+        flow.setVisibility(GONE);
+        flow.setOnClickListener(new OnClickListener() { public void onClick(View v) { closeNow(); VehiclePanel.this.host.openChart("hv_kw"); } });
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, px(190));
+        fl.topMargin = px(14);
+        sheet.addView(flow, fl);
+
         // ── tres medidores ──
-        LinearLayout gauges = new LinearLayout(c);
+        gauges = new LinearLayout(c);
         for (int i = 0; i < BIG.length; i++) {
             final Obd.Sensor sensor = BIG[i];
             LinearLayout cell = new LinearLayout(c);
@@ -315,6 +326,9 @@ class VehiclePanel extends FrameLayout implements Obd.Listener {
             : Obd.statusMsg.length() > 0 ? I18n.t(Obd.statusMsg) : I18n.t("Conectando…"));
         status.setTextColor(st == Obd.LIVE && on ? ObdDialogs.GOOD : st == Obd.ERROR ? ObdDialogs.DANGER : Main.MUTED);
         milPill.setVisibility(Obd.mil ? VISIBLE : GONE);
+        flow.setVisibility(Hybrid.active ? VISIBLE : GONE);
+        gauges.setVisibility(Hybrid.active && !narrow ? GONE : VISIBLE);
+        if (Hybrid.active) flow.invalidate();
         for (Ring r : rings) if (r.drawn != r.s.pushes || r.drawnLevel != r.s.level) r.invalidate();
         fillMinis();
         fillLists(on);
